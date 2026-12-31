@@ -18,12 +18,13 @@ class UnsupportedSyntaxError(Exception):
 # ============================================================
 
 class PythonToRLikeTranspiler(ast.NodeVisitor):
+    """Translate the supported Program 01 Python statements to R-like code."""
 
     def __init__(self):
         self.output = []
 
     def transpile(self, source_code):
-        """Parse Python source code, visit its AST, and return R-like code."""
+        """Parse Python source, visit its AST, and return generated R-like code."""
         self.output = []
 
         try:
@@ -37,12 +38,12 @@ class PythonToRLikeTranspiler(ast.NodeVisitor):
         return "\n".join(self.output)
 
     def visit_Module(self, node):
-        """Visit each statement in the Python source file in order."""
+        """Translate each top-level statement in its original order."""
         for statement in node.body:
             self.visit(statement)
 
     def visit_Expr(self, node):
-        """Program 01 supports standalone function-call statements only."""
+        """Program 01 accepts standalone print() calls only."""
         if not isinstance(node.value, ast.Call):
             raise UnsupportedSyntaxError(
                 f"Line {node.lineno}: only standalone print() calls "
@@ -52,11 +53,13 @@ class PythonToRLikeTranspiler(ast.NodeVisitor):
         self.visit(node.value)
 
     def visit_Call(self, node):
-        """Translate supported Python print() calls into R-like cat() calls."""
+        """Translate a supported Python print() call into an R-like cat() call."""
         if not isinstance(node.func, ast.Name) or node.func.id != "print":
-            function_name = (
-                node.func.id if isinstance(node.func, ast.Name) else "<expression>"
-            )
+            if isinstance(node.func, ast.Name):
+                function_name = node.func.id
+            else:
+                function_name = "<expression>"
+
             raise UnsupportedSyntaxError(
                 f"Line {node.lineno}: function '{function_name}()' "
                 "is not supported in Program 01."
@@ -69,12 +72,12 @@ class PythonToRLikeTranspiler(ast.NodeVisitor):
             )
 
         # Python print() with no arguments outputs a newline.
-        # R-like cat() needs the newline to be written explicitly.
+        # R-like cat() needs that newline to be written explicitly.
         if len(node.args) == 0:
             self.output.append('cat("\\n")')
             return
 
-        # Program 01 supports exactly one string literal argument.
+        # Program 01 supports exactly one string-literal argument.
         if len(node.args) != 1:
             raise UnsupportedSyntaxError(
                 f"Line {node.lineno}: Program 01 supports print() "
@@ -91,11 +94,21 @@ class PythonToRLikeTranspiler(ast.NodeVisitor):
                 "in Program 01."
             )
 
-        # Convert the Python string value into a safely quoted R-like string.
+        # Serialize the actual string value with quotes and escaped characters.
         string_literal = json.dumps(argument.value, ensure_ascii=False)
 
-        # Python print() adds a newline by default; append it explicitly for cat().
+        # Python print() adds a newline by default; append it for R-like cat().
         self.output.append(f'cat({string_literal}, "\\n")')
+
+    def generic_visit(self, node):
+        """Reject syntax nodes that do not have an explicit translation rule."""
+        line_number = getattr(node, "lineno", None)
+        location = f"Line {line_number}: " if line_number is not None else ""
+
+        raise UnsupportedSyntaxError(
+            f"{location}Python construct '{type(node).__name__}' "
+            "is not supported in Program 01."
+        )
 
 
 # ============================================================
@@ -138,11 +151,17 @@ source_code9 = ''''''
 source_code10 = '''print("Hello", "World")'''
 
 # Test 11: A variable argument is outside Program 01's scope.
-source_code11 = '''message = "Hello"
-print(message)'''
+source_code11 = '''print(message)'''
 
 # Test 12: Invalid Python syntax should be reported clearly.
 source_code12 = '''print("Hello"'''
+
+# Test 13: Standalone assignments are not supported in Program 01.
+source_code13 = '''value = 10'''
+
+# Test 14: Conditional statements are not supported in Program 01.
+source_code14 = '''if True:
+    print("Hello")'''
 
 
 # ============================================================
@@ -194,15 +213,15 @@ test_cases = [
     {
         "name": "Empty source code",
         "source": source_code9,
-        "expected": '',
+        "expected": "",
     },
     {
-        "name": "Multiple print arguments (not supported yet)",
+        "name": "Multiple print arguments (not supported)",
         "source": source_code10,
         "expected_error": UnsupportedSyntaxError,
     },
     {
-        "name": "Variable argument (not supported yet)",
+        "name": "Variable argument (not supported)",
         "source": source_code11,
         "expected_error": UnsupportedSyntaxError,
     },
@@ -211,75 +230,92 @@ test_cases = [
         "source": source_code12,
         "expected_error": SyntaxError,
     },
+    {
+        "name": "Standalone assignment (not supported)",
+        "source": source_code13,
+        "expected_error": UnsupportedSyntaxError,
+    },
+    {
+        "name": "Conditional statement (not supported)",
+        "source": source_code14,
+        "expected_error": UnsupportedSyntaxError,
+    },
 ]
 
 
-def main():
+def run_tests():
+    """Run all Program 01 tests and print a consistent test report."""
+    passed = 0
+    failed = 0
+
     print("=" * 70)
     print("PYTHON TO R-LIKE SCRIPT TRANSPILER - PROGRAM 01: SIMPLE STATEMENT")
     print("=" * 70)
-
-    transpiler = PythonToRLikeTranspiler()
-    passed = 0
-    failed = 0
 
     for index, test_case in enumerate(test_cases, start=1):
         print(f"\nTEST {index}: {test_case['name']}")
         print("-" * 70)
         print("PYTHON SOURCE CODE:")
-        print(test_case["source"] if test_case["source"] else "<empty source code>")
+        print(test_case["source"] if test_case["source"] else "(empty source)")
+
+        transpiler = PythonToRLikeTranspiler()
 
         try:
-            generated_code = transpiler.transpile(test_case["source"])
+            actual_output = transpiler.transpile(test_case["source"])
 
             if "expected_error" in test_case:
-                print("RESULT: FAIL")
-                print(
-                    "Expected error:",
-                    test_case["expected_error"].__name__,
-                    "but transpilation succeeded."
-                )
                 failed += 1
+                print("\nGENERATED R-LIKE CODE:")
+                print(actual_output if actual_output else "(empty output)")
+                print("\nRESULT: FAIL")
+                print(
+                    "Expected error: "
+                    f"{test_case['expected_error'].__name__}, but no error occurred."
+                )
                 continue
 
-            print("GENERATED R-LIKE CODE:")
-            print(generated_code if generated_code else "<empty output>")
+            print("\nGENERATED R-LIKE CODE:")
+            print(actual_output if actual_output else "(empty output)")
 
-            if generated_code == test_case["expected"]:
-                print("RESULT: PASS")
+            if actual_output == test_case["expected"]:
                 passed += 1
+                print("\nRESULT: PASS")
             else:
-                print("RESULT: FAIL")
+                failed += 1
+                print("\nRESULT: FAIL")
                 print("EXPECTED OUTPUT:")
-                print(test_case["expected"] if test_case["expected"] else "<empty output>")
-                failed += 1
+                print(test_case["expected"] if test_case["expected"] else "(empty output)")
 
-        except (SyntaxError, UnsupportedSyntaxError) as error:
-            expected_error = test_case.get("expected_error")
-
-            if expected_error is not None and isinstance(error, expected_error):
-                print("EXPECTED ERROR:")
-                print(error)
-                print("RESULT: PASS")
+        except Exception as error:
+            if "expected_error" in test_case and isinstance(
+                error, test_case["expected_error"]
+            ):
                 passed += 1
-            else:
-                print("UNEXPECTED ERROR:")
+                print("\nEXPECTED ERROR:")
                 print(error)
-                print("RESULT: FAIL")
+                print("\nRESULT: PASS")
+            else:
                 failed += 1
+                print("\nUNEXPECTED ERROR:")
+                print(f"{type(error).__name__}: {error}")
+                print("\nRESULT: FAIL")
+
+    total = len(test_cases)
 
     print("\n" + "=" * 70)
     print("PROGRAM 01 TEST SUMMARY")
     print("=" * 70)
-    print(f"Total tests : {len(test_cases)}")
+    print(f"Total tests : {total}")
     print(f"Passed      : {passed}")
     print(f"Failed      : {failed}")
+    print(
+        "OVERALL RESULT: "
+        + ("ALL TESTS PASSED" if failed == 0 else "SOME TESTS FAILED")
+    )
+    print("=" * 70)
 
-    if failed == 0:
-        print("OVERALL RESULT: ALL TESTS PASSED")
-    else:
-        print("OVERALL RESULT: SOME TESTS FAILED")
+    return failed == 0
 
 
 if __name__ == "__main__":
-    main()
+    run_tests()
