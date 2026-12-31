@@ -1,31 +1,81 @@
 # Phase 2 — Python to R-Like Script Transpiler
 
-**Status: Planned — implementation has not started.**
+Phase 2 implements an AST-based source-to-source transpiler from a supported subset of Python into the R-like scripting syntax required by Compilation Techniques Project 2. The four program implementations are kept in separate files and are also available through one Streamlit web interface.
 
-## Target
+## Project structure
 
-Menerima source code Python dan menghasilkan source code R-Like Script untuk empat kategori:
+```text
+phase2-python-to-r-like-transpiler/
+├── README.md
+├── requirements.txt
+├── streamlit_app.py
+├── 01_simple_statement.py
+├── 02_arithmetic_expression.py
+├── 03_conditional_if_block.py
+└── 04_looping_if_block.py
+```
 
-1. Simple Statement
-2. Simple Arithmetic Expression
-3. Simple Conditional IF with Block
-4. Simple Looping with Conditional IF Block
+## Requirements
 
-## Proposed Technical Direction
+- Python 3.11 or newer
+- Streamlit (installed from this directory's `requirements.txt`)
 
-Handout dosen memperlihatkan pendekatan Python AST: parse source Python dengan `ast.parse()`, turunkan/kunjungi node menggunakan subclass `ast.NodeVisitor`, dan bangkitkan source code target dari node yang didukung.
+From the repository root, install the Phase 2 web dependency:
 
-Rencana ini masih akan dirinci menjadi spesifikasi input, aturan transformasi, dan test cases sebelum coding. Scope dibatasi pada konstruksi Python yang ditunjukkan pada Project 2; bukan seluruh bahasa Python.
+```powershell
+python -m pip install -r .\phase2-python-to-r-like-transpiler\requirements.txt
+```
 
-Phase 1 Lexical Analyzer tetap merupakan program terpisah. Setelah transpiler menghasilkan R-Like Script, lexer Phase 1 dapat dipakai sebagai pemeriksaan token terhadap sebagian output yang didukung.
+## Run the individual program tests
 
-## Four Required Input Categories
+Run each program from the repository root:
 
-- Simple Statement: contoh `print("Hello, world!")`.
-- Simple Arithmetic Expression: assignment, arithmetic expression, dan `print()`.
-- Simple Conditional IF with Block: assignment, comparison, `if`/`else`, dan `print()`.
-- Simple Looping with Conditional IF Block: `for` dengan `range()`, modulo, nested `if`, dan `print(..., end=...)`.
+```powershell
+python .\phase2-python-to-r-like-transpiler\01_simple_statement.py
+python .\phase2-python-to-r-like-transpiler\02_arithmetic_expression.py
+python .\phase2-python-to-r-like-transpiler\03_conditional_if_block.py
+python .\phase2-python-to-r-like-transpiler\04_looping_if_block.py
+```
 
-## Open Specification Note
+Each file includes its own test cases and test runner.
 
-Pada contoh Simple Statement di slide Project 2, source input yang ditampilkan hanya `print("Hello, world!")`, sedangkan kotak output juga menampilkan `cat("Thanks")`. Baris `cat("Thanks")` tidak memiliki pasangan yang terlihat pada input. Hal ini perlu dikonfirmasi atau diperlakukan sebagai ketidakkonsistenan contoh sebelum aturan transformasi final ditetapkan.
+## Run the integration smoke tests
+
+The integration tests confirm that the web interface can load and invoke all four transpiler implementations:
+
+```powershell
+python .\phase2-python-to-r-like-transpiler\streamlit_app.py --test
+```
+
+Expected result: **4/4 integration tests passed**.
+
+## Launch the Streamlit web app
+
+From the repository root:
+
+```powershell
+python -m streamlit run .\phase2-python-to-r-like-transpiler\streamlit_app.py
+```
+
+Streamlit will display a local URL in the terminal. Open that URL in a browser. Choose one of the four programs, edit or replace the sample Python source, and select **Transpile to R-Like**. The generated code can be copied from the output panel or downloaded as an `.R` text file.
+
+Press `Ctrl+C` in the terminal to stop the local web server.
+
+## Supported program scope
+
+| Program | Main supported constructs |
+|---|---|
+| 01 — Simple Statement | Standalone `print()` with zero or one string-literal argument |
+| 02 — Arithmetic Expression | Single-variable assignment, numeric `+` and `/`, and `print()` with multiple arguments |
+| 03 — Conditional IF with Block | Assignment, one supported comparison per condition, `if`, optional `else`, and `print()` |
+| 04 — Looping with Conditional IF Block | `for` over `range(start, stop)` with integer literals and default step 1, modulo, nested `if`/`else`, and `print(end=...)` |
+
+Syntax outside each program's supported subset is reported as an error. The web interface invokes the existing Program 01–04 classes; it does not duplicate or replace their translation logic.
+
+## Important behavior
+
+- Python `print()` is translated into R-like `cat()` with the appropriate separator and ending.
+- Python assignment `=` is translated to `<-`.
+- Python modulo `%` is translated to R modulo `%%` in Program 04.
+- Python `range(start, stop)` excludes `stop`; the supported loop translation uses a counter-based `while` loop.
+- This project translates source code only. It does not execute the input Python program or the generated R-like program.
